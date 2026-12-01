@@ -130,7 +130,8 @@ stored lead is also created as a **Lead** in Zoho CRM on the India data centre
 | Company                | kitchen name                                                  |
 | Phone, Mobile          | `+91XXXXXXXXXX`                                               |
 | City                   | city                                                          |
-| Lead Source            | `Website`                                                     |
+| Lead Source            | `Website` (must exist in the picklist, see step 5)            |
+| Source Detail          | `Website demo form`                                           |
 | Description            | meals range, current tool and the Firro lead id               |
 
 A CRM failure never fails the form. The lead is already in Postgres, and the error shows in the
@@ -149,8 +150,9 @@ function logs as `[lead] CRM sync failed`. Leave the variables unset to switch t
    The JSON response contains `refresh_token`. It doesn't expire, so treat it like a password.
 4. Add `ZOHO_CRM_CLIENT_ID`, `ZOHO_CRM_CLIENT_SECRET` and `ZOHO_CRM_REFRESH_TOKEN` in Vercel
    (Production, and Preview if you want previews to sync) as sensitive variables, then redeploy.
-5. In Zoho CRM, check that **Lead Source** has a `Website` option (Setup → Modules and Fields →
-   Leads → Lead Source). Add it if it's missing.
+5. In Zoho CRM, add a `Website` option to **Lead Source** (Setup → Modules and Fields → Leads →
+   Lead Source). Zoho only accepts values already in the list. Until it exists, the lead is still
+   created without a Lead Source, and **Source Detail** says "Website demo form".
 6. Submit a test lead. The function log should show `[lead] CRM synced <id>`.
 
 The API version is in `ZOHO_LEADS_URL` in `src/server/zoho-crm.ts`.
