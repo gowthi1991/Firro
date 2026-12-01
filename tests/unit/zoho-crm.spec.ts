@@ -48,6 +48,7 @@ test('maps a stored lead to Zoho fields', () => {
     Mobile: '+919876543210',
     City: 'Coimbatore',
     Lead_Source: 'Website',
+    Source_Detail: 'Website demo form',
     Description: 'Meals a day: 50 to 200\nUses today: Register\nFirro lead id: lead-1',
   });
   expect(toZohoLead({ ...lead, current_tool: null }).Description).toContain('Uses today: —');
@@ -80,6 +81,41 @@ test('refreshes a token on the India data centre, then creates the lead', async 
   );
   const body = JSON.parse(String(calls[1]!.init?.body));
   expect(body.data).toEqual([toZohoLead(lead)]);
+});
+
+test('creates the lead without Lead Source when the picklist has no "Website" option', async () => {
+  const rejected = {
+    status: 400,
+    body: {
+      data: [
+        {
+          code: 'INVALID_DATA',
+          message: 'invalid data',
+          details: { api_name: 'Lead_Source', json_path: '$.data[0].Lead_Source' },
+        },
+      ],
+    },
+  };
+  const { impl, calls } = mockFetch([tokenOk, rejected, leadOk]);
+  await createZohoCrm(config, impl)(lead);
+  expect(calls).toHaveLength(3);
+  const first = JSON.parse(String(calls[1]!.init?.body)).data[0];
+  const second = JSON.parse(String(calls[2]!.init?.body)).data[0];
+  expect(first.Lead_Source).toBe('Website');
+  expect(second).not.toHaveProperty('Lead_Source');
+  expect(second.Source_Detail).toBe('Website demo form');
+});
+
+test('does not retry when a different field is rejected', async () => {
+  const rejected = {
+    status: 400,
+    body: {
+      data: [{ code: 'INVALID_DATA', message: 'invalid data', details: { api_name: 'Mobile' } }],
+    },
+  };
+  const { impl, calls } = mockFetch([tokenOk, rejected]);
+  await expect(createZohoCrm(config, impl)(lead)).rejects.toThrow(/INVALID_DATA/);
+  expect(calls).toHaveLength(2);
 });
 
 test('reuses the access token until it expires', async () => {

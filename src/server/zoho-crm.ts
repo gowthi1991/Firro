@@ -37,6 +37,8 @@ export function toZohoLead(lead: StoredLead): Record<string, string> {
     Mobile: lead.phone,
     City: lead.city,
     Lead_Source: 'Website',
+    // Free-text field, so it always saves even if the Lead Source picklist has no "Website" option.
+    Source_Detail: 'Website demo form',
     Description: description,
   };
 }
@@ -75,20 +77,36 @@ export function createZohoCrm(config: ZohoConfig, fetchImpl: FetchLike = fetch) 
     return token.value;
   }
 
-  return async function createLead(lead: StoredLead): Promise<void> {
+  type ZohoResult = { code?: string; message?: string; details?: { api_name?: string } };
+
+  async function post(fields: Record<string, string>) {
     const res = await fetchImpl(ZOHO_LEADS_URL, {
       method: 'POST',
       headers: {
         Authorization: `Zoho-oauthtoken ${await accessToken()}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ data: [toZohoLead(lead)], trigger: [] }),
+      body: JSON.stringify({ data: [fields], trigger: [] }),
       signal: AbortSignal.timeout(8000),
     });
-    const json = (await res.json().catch(() => ({}))) as {
-      data?: { code?: string; message?: string }[];
-    };
-    const result = json.data?.[0];
+    const json = (await res.json().catch(() => ({}))) as { data?: ZohoResult[] };
+    return { res, result: json.data?.[0] };
+  }
+
+  return async function createLead(lead: StoredLead): Promise<void> {
+    const fields = toZohoLead(lead);
+    let { res, result } = await post(fields);
+    // Zoho only accepts Lead Source values that already exist in the picklist. If "Website" hasn't
+    // been added yet, create the lead without it (Source_Detail still records the origin) rather
+    // than lose it.
+    if (
+      res.status !== 401 &&
+      result?.code === 'INVALID_DATA' &&
+      result.details?.api_name === 'Lead_Source'
+    ) {
+      delete fields.Lead_Source;
+      ({ res, result } = await post(fields));
+    }
     if (!res.ok || result?.code !== 'SUCCESS') {
       if (res.status === 401) token = null; // token revoked or expired early: refetch next time
       throw new Error(
